@@ -689,4 +689,783 @@ Exit banking menu | +—- WALLET | | | +—- Check wallet | +—- Add money |
 Select bill ID | +—- Display receipt | +—- EXIT | v [Print goodbye] | v
 [End]
 
-END OF PYTHON MART README
+YTHON MART — EXTENDED TECHNICAL DOCUMENTATION APPEND-READY SUPPLEMENT
+TO THE MAIN README ================================================
+
+HOW TO USE THIS SUPPLEMENT
+
+This document is an extension to Python_Mart_README_and_Flowcharts.txt.
+It adds deeper explanations of the actual program’s data flow, state
+changes, function responsibilities, user journeys, decision branches and
+test cases.
+
+The explanations below are based on the supplied Python Mart.py source.
+Where a behaviour is a limitation or defect in the source, it is
+identified as such rather than being described as an intended feature.
+
+32. ARCHITECTURE AND RESPONSIBILITY OF EACH PROGRAM AREA
+
+Python Mart is written as a procedural Python program. Its behaviour is
+organised around functions and shared global dictionaries rather than
+classes or separate database objects.
+
+The program can be understood as five connected areas:
+
+32.1 Main application controller The final main while loop acts as the
+controller. It displays the application menu, accepts the user’s choice
+and calls the relevant subsystem. It is responsible for deciding whether
+the program should continue running or stop.
+
+32.2 Banking subsystem The banking functions operate on account numbers,
+MPINs, balances and transaction records. They perform account creation,
+deposits, withdrawals, transfers, balance enquiries, transaction-history
+display and MPIN changes.
+
+32.3 Shopping subsystem The buy() function controls category navigation.
+The category functions display products and add selected quantities to
+the shared cart2 dictionary. The shopping subsystem also calculates the
+cart total and decides whether to continue shopping or proceed to
+payment.
+
+32.4 Wallet subsystem The wallet functions allow the user to check the
+wallet balance and move funds from a bank balance into the wallet. The
+payment function can also deduct the shopping total from a wallet.
+
+32.5 Billing and transaction support The transhistory() helper records
+financial activity. The pbill() function displays a stored receipt. The
+cartback() function restores product stock when a cart is abandoned by
+the relevant cancellation path.
+
+These areas are connected through shared variables. For example, a
+successful shopping payment can change the buyer’s wallet or bank
+balance, the merchant account balance, transaction history, the bills
+dictionary and the cart.
+
+33. GLOBAL DATA FLOW AND SHARED STATE
+
+The program’s functions do not receive every piece of information as an
+argument. Many functions read and modify global dictionaries directly.
+
+The following table describes the principal shared state.
+
+Variable: accounts Purpose: Stores the relationship between a user’s
+name and date-of-birth tuple and the account number assigned to that
+user. Typical key: (name, date_of_birth) Typical value: integer account
+number Changed by: create()
+
+Variable: MPINS Purpose: Stores the MPIN associated with an account
+number. Typical key: account number Typical value: four-character
+numeric string Changed by: create(), change()
+
+Variable: accnums Purpose: Keeps a list of account numbers used by
+account-related functions to check whether an account exists. Typical
+item: integer account number Changed by: create()
+
+Variable: balance Purpose: Stores the bank balance for each account.
+Typical key: account number Typical value: integer balance Changed by:
+create(), deposit(), withdraw(), transfer(), wallet(), pay()
+
+Variable: transhistry Purpose: Stores the transaction records associated
+with each account. Typical key: account number Typical value: dictionary
+of numbered transaction tuples Changed by: create(), transhistory() when
+called by financial operations
+
+Variable: wallets Purpose: Stores the wallet balance associated with an
+account. Typical key: account number Typical value: integer wallet
+balance Changed by: create(), withdraw(), wallet(), pay()
+
+Variable: bills Purpose: Stores the shopping bills associated with an
+account. Typical key: buyer account number Typical value: dictionary of
+bill IDs and copied cart contents Changed by: create(), pay()
+
+Variable: cart2 Purpose: Stores the current shopping cart. Typical key:
+product ID Typical value: dictionary containing product name, price and
+quantity Changed by: Groceries(), Devices(), Sports(), Toys(),
+Accessories(), cartback() and pay()
+
+Variable: cartov Purpose: Stores the stock quantity recorded when a
+product is first added to the cart during the current cart lifecycle.
+Typical key: product ID Typical value: stock quantity Changed by: the
+five category functions
+
+Variable: groceries, devices, sports, toys, accessories Purpose: Store
+the product catalogue for each category. Typical key: product ID Typical
+value: dictionary containing name, price and stock Changed by: category
+functions and cartback()
+
+Variable: taccnum Purpose: Identifies the merchant account used by the
+payment logic. Used by: pay()
+
+The use of global state makes it possible for separate functions to
+update the same account, cart or product without passing the dictionary
+through every function call. It also means that a change made in one
+function can affect later menu operations.
+
+34. PRODUCT RECORD STRUCTURE
+
+Each product category follows the same general record structure.
+
+Example structure:
+
+products = { “G001”: { “name”: “Aashirvaad Atta 5kg”, “price”: 265,
+“stock”: 18 } }
+
+The product ID is the dictionary key. The value is another dictionary
+containing three fields.
+
+34.1 Product ID The product ID uniquely identifies the product within
+the catalogue. The first letter indicates its category in the current
+program: G = Groceries D = Devices S = Sports T = Toys A = Accessories
+
+34.2 Product name The name is displayed in the category table, cart and
+bill.
+
+34.3 Product price The price is used to calculate the cart total and
+receipt total.
+
+34.4 Product stock The stock field represents the quantity currently
+available in the category dictionary. When a product is added to the
+cart, stock is decreased immediately. When the cart is restored through
+cartback(), the quantity is added back.
+
+35. CART RECORD STRUCTURE
+
+The active shopping cart is stored in cart2.
+
+A cart entry has this conceptual structure:
+
+cart2 = { “G001”: { “name”: “Aashirvaad Atta 5kg”, “price”: 265,
+“stock”: 2 } }
+
+In this structure: - “G001” is the product ID. - “name” is the product
+name copied from the catalogue. - “price” is the product price copied
+from the catalogue. - “stock” is used as the quantity in the cart.
+
+Although the field is called “stock”, inside cart2 it represents the
+quantity selected by the customer, not the remaining catalogue stock.
+
+This distinction is important: Catalogue product stock = quantity still
+available for selection. Cart product stock = quantity selected by the
+customer.
+
+For example, if the catalogue initially contains 18 units and the user
+adds 2 units: Catalogue stock becomes 16. Cart quantity becomes 2.
+
+The cart total for this item is: price multiplied by cart quantity 265
+multiplied by 2 530
+
+36. CART LIFECYCLE — DETAILED STATE TRANSITIONS
+
+A cart passes through several possible states during shopping.
+
+STATE 1 — EMPTY cart2 contains no product entries.
+
+STATE 2 — PRODUCT ADDED A valid product ID is selected. The category
+function creates a cart entry with quantity 1 and decreases the
+catalogue stock by 1.
+
+STATE 3 — QUANTITY INCREASED The same product ID is selected again. If
+catalogue stock is greater than zero, the cart quantity is increased by
+1 and catalogue stock is decreased by 1.
+
+STATE 4 — CART REVIEW The program loops through cart2, displays each
+entry and calculates the total from price multiplied by quantity.
+
+STATE 5A — SHOPPING CONTINUES The user returns to category selection.
+Existing cart entries remain in cart2 and can be increased by further
+selections.
+
+STATE 5B — PAYMENT STARTED The total and cart2 are passed to pay(total,
+cart2).
+
+STATE 5C — CART CANCELLED cartback(cart2) loops through the cart,
+restores the catalogue quantities and clears cart2.
+
+STATE 6A — PAYMENT COMPLETED The payment function copies cart2 into
+bills, displays the bill and clears cart2.
+
+STATE 6B — PAYMENT ABANDONED The relevant cancellation path calls
+cartback(), restoring stock and clearing cart2.
+
+The cart is therefore not simply a list of products. It is connected to
+the live stock values, payment process and bill-generation process.
+
+37. DETAILED PRODUCT-SELECTION ALGORITHM
+
+Each category function follows the same algorithm, with a different
+product dictionary.
+
+Step 1: Print a separator and a formatted product table.
+
+Step 2: Loop through the selected category dictionary.
+
+Step 3: For each product, display: - Product ID - Product name - Price -
+Available stock
+
+Step 4: Ask the user to enter one or more product IDs separated by
+commas.
+
+Step 5: Split the input string using the comma character. This produces
+a list of individual product ID strings.
+
+Step 6: Loop through the entered IDs.
+
+Step 7: Remove leading and trailing whitespace from each ID using
+strip().
+
+Step 8: Check whether the ID exists in the selected category dictionary.
+
+Step 9: If the ID does not exist, print the not-found message and
+continue to the next entered ID.
+
+Step 10: If the ID exists, check whether it is already present in cart2.
+
+Step 11: If it is not in cart2: - Record its current catalogue stock in
+cartov if it is not already recorded there. - Create a cart entry. -
+Copy the product name and price. - Set cart quantity to 1. - Decrease
+catalogue stock by 1.
+
+Step 12: If it is already in cart2: - Check whether catalogue stock is
+greater than zero. - If stock is available, increase cart quantity
+by 1. - Decrease catalogue stock by 1. - If no stock remains, print the
+out-of-stock warning.
+
+Step 13: After processing the entered IDs, ask whether the user wants to
+add more.
+
+Step 14: If the response is y, reset the warning flags in done and
+repeat product selection.
+
+Step 15: If the response is n, display the cart, calculate the total and
+return to buy().
+
+Step 16: If the response is neither y nor n, enter the validation loop
+and ask again.
+
+38. WHY THE DONE DICTIONARY IS USED
+
+Each category function creates a local dictionary named done.
+
+The dictionary is used to control repeated out-of-stock messages during
+a product-selection cycle.
+
+When the user attempts to add a product whose stock has reached zero: -
+The function checks the done dictionary for that product ID. - If the
+warning has not yet been marked, the function prints the out-of-stock
+message. - The product ID is marked as handled in done. - Further
+attempts during the same cycle do not repeatedly print the same warning.
+
+When the user chooses to add more products, the function loops through
+done and resets the stored warning flags.
+
+This dictionary is local to the category function. It is not the product
+catalogue, cart or permanent stock record.
+
+39. DETAILED BANK ACCOUNT DATA INITIALISATION
+
+When create() successfully creates an account, it initialises several
+dictionaries and lists so that later functions can use the account.
+
+The account creation process performs these data updates:
+
+1.  Store the user’s account number in accounts using the user’s name
+    and date of birth tuple as the key.
+
+2.  Store the MPIN in MPINS using the generated account number as the
+    key.
+
+3.  Append the generated account number to accnums.
+
+4.  Create a balance entry with an initial value of zero.
+
+5.  Create an empty transaction-history dictionary for the new account.
+
+6.  Create a wallet entry with an initial value of zero.
+
+7.  Create an empty bills dictionary for the new account.
+
+This initialisation is important because several later functions expect
+the account number to exist in these dictionaries.
+
+40. ACCOUNT NUMBER GENERATION
+
+The source uses random.randrange() to generate an account number.
+
+The lower boundary is 10 ** 10 and the upper boundary is 10 ** 11 - 1.
+The upper boundary passed to randrange() is excluded.
+
+The generated value is checked against accnums: - If the generated
+number is already present, another number is generated. - If it is not
+present, the program continues with MPIN creation.
+
+The generated account number is stored as an integer in the account
+dictionaries and list. User input is first collected as a string and is
+converted to an integer after numeric validation in many account
+operations.
+
+41. DETAILED FINANCIAL OPERATION: DEPOSIT
+
+Deposit changes the bank balance and records the operation.
+
+Before the update: old balance = balance[accnum]
+
+After a valid positive deposit: new balance = old balance + amount
+
+The transaction helper is called with: account number amount positive
+sign “Deposit” transaction type
+
+The transaction record therefore stores the positive amount, the updated
+balance and the transaction type.
+
+The deposit function does not add the deposited amount to the wallet. It
+increases the bank balance only.
+
+42. DETAILED FINANCIAL OPERATION: WITHDRAWAL
+
+Withdrawal changes both the bank balance and wallet balance in the
+supplied implementation.
+
+The function first stores the old bank balance in obalance.
+
+For an amount that is positive and does not exceed obalance: new bank
+balance = old bank balance - amount
+
+Then: - A negative transaction is recorded for the bank account. - The
+amount is added to wallets[accnum]. - A success message is displayed.
+
+Thus, the withdrawal operation in this program also moves the withdrawn
+amount into the user’s wallet.
+
+This is a specific behaviour of the current Python Mart implementation.
+It should not be confused with a withdrawal that simply removes money
+from the application.
+
+43. DETAILED FINANCIAL OPERATION: TRANSFER
+
+The transfer function requires two different account numbers.
+
+Sender: The account from which the amount is deducted.
+
+Recipient: The account to which the amount is credited.
+
+The source follows this sequence:
+
+1.  Ask for sender account number.
+2.  Validate that the input contains digits.
+3.  Convert it to an integer.
+4.  Check that it exists in accnums.
+5.  Ask for the sender’s MPIN.
+6.  Compare the entered MPIN with MPINS[sender].
+7.  Ask for the transfer amount.
+8.  Validate that the amount is numeric.
+9.  Convert the amount to an integer.
+10. Check that the amount is positive and does not exceed the sender’s
+    available bank balance.
+11. Ask for the recipient account number.
+12. Validate that the recipient input is numeric.
+13. Convert it to an integer.
+14. Check that the recipient exists in accnums.
+15. Check that the recipient is not the sender.
+16. Increase the recipient balance.
+17. Record a positive transfer transaction for the recipient.
+18. Decrease the sender balance.
+19. Record a negative transfer transaction for the sender.
+20. Print the transfer-success message.
+
+The order of operations is significant because the transaction helper
+stores the balance at the time it is called. The recipient transaction
+is recorded after the recipient balance is increased. The sender
+transaction is recorded after the sender balance is decreased.
+
+44. DETAILED WALLET FUND MOVEMENT
+
+The wallet is a separate balance from the bank account balance.
+
+The wallet() function moves money from the bank account to the wallet.
+
+For a valid amount: new bank balance = old bank balance - amount new
+wallet balance = old wallet balance + amount
+
+The source records the bank-side operation as a withdrawal. The wallet
+increase is performed through the wallets dictionary.
+
+The check() function only displays the wallet balance after checking
+that the account number exists in wallets.
+
+The wallet does not use a separate MPIN check in check(). The function
+asks for an account number and checks whether it is a key in wallets.
+
+45. TRANSACTION RECORD FORMAT AND INTERPRETATION
+
+The transaction history dictionary is structured by account number.
+
+Conceptual structure:
+
+transhistry = { account_number: { 1: (signed_amount,
+balance_after_transaction, transaction_type), 2: (signed_amount,
+balance_after_transaction, transaction_type) } }
+
+The first element of each tuple is signed: Positive amount: Money
+credited to the account in that transaction record.
+
+Negative amount: Money debited from the account in that transaction
+record.
+
+The second element is the account balance recorded by the helper at the
+time the transaction is added.
+
+The third element is a text label such as: Deposit Withdraw +Transfer
+-Transfer
+
+The transaction-history display function checks the transaction type and
+prints records using different spacing for the supported labels.
+
+46. BILL STORAGE AND CART SNAPSHOT
+
+When a bill is created, the source uses copy.deepcopy(cart2).
+
+This is important because cart2 is later cleared after payment.
+
+A normal reference to cart2 would point to the same mutable dictionary.
+If that shared dictionary were cleared, the stored bill could also lose
+its contents.
+
+copy.deepcopy() creates a separate nested copy of the cart structure.
+The stored bill therefore retains the product information and quantities
+even after the active cart is cleared.
+
+Conceptual process:
+
+Active cart2 | v copy.deepcopy(cart2) | v Store copied dictionary in
+bills[accnum][bill_id] | v Display copied bill | v Clear active cart2
+
+The bill is stored under the buyer account number and a generated bill
+ID.
+
+47. RECEIPT DISPLAY — pbill()
+
+pbill(bID, accnum) receives: bID: The bill ID to display.
+
+accnum: The account number associated with the bill.
+
+The function: 1. Prints a separator. 2. Prints the bill heading. 3.
+Prints the account number. 4. Prints the bill number. 5. Prints the
+product-table headings. 6. Sets the serial number to 1. 7. Sets the bill
+total to zero. 8. Loops through the products in bills[accnum][bID]. 9.
+Prints each product’s name, price and quantity. 10. Adds price
+multiplied by quantity to the total. 11. Prints the final total. 12.
+Returns False.
+
+The bill total is recalculated from the stored product records rather
+than being read from a separately stored total field.
+
+48. COMPLETE CUSTOMER JOURNEY — ACCOUNT CREATION TO PURCHASE
+
+The following scenario connects several separate program functions.
+
+Stage 1 — Account creation The user selects BANK from the main menu. The
+user selects Create Account. create() validates the name, date of birth
+and MPIN. A unique account number is generated. Account-related
+dictionaries are initialised.
+
+Stage 2 — Adding money to the bank account The user selects Deposit.
+deposit() asks for the account number and MPIN. The user enters a
+positive amount. The bank balance increases. A deposit transaction is
+recorded.
+
+Stage 3 — Shopping The user returns to the main menu. The user selects
+BUY. buy() displays the five product categories. The user opens one or
+more categories. The selected products are added to cart2. Catalogue
+stock decreases as quantities are reserved.
+
+Stage 4 — Cart review The user selects Check Cart or Finish Shopping.
+The cart entries are displayed. The total is calculated by multiplying
+each product’s price by its selected quantity and adding the results.
+
+Stage 5 — Payment The user chooses Account Transfer or Wallet Payment.
+The payment function checks the relevant account or wallet information.
+If the applicable balance is sufficient, the payment path updates the
+relevant balances and creates a bill.
+
+Stage 6 — Receipt The bill is stored as a deep copy of cart2. pbill()
+displays the bill. cart2 is cleared after successful payment.
+
+Stage 7 — Later bill lookup The user selects BILLS from the main menu.
+Bills() asks for the account number and MPIN. The user selects a stored
+bill ID. pbill() displays the selected receipt again.
+
+49. COMPLETE CANCELLATION JOURNEY
+
+This scenario explains why cartback() is important.
+
+Stage 1: The user enters BUY.
+
+Stage 2: The user adds products to cart2. Catalogue stock is reduced
+immediately.
+
+Stage 3: The user reaches the cart review or payment stage.
+
+Stage 4: The user decides not to proceed, or a relevant payment branch
+returns the cart through cartback().
+
+Stage 5: cartback() loops through the cart entries.
+
+Stage 6: It checks the first character of each product ID to identify
+the correct category dictionary.
+
+Stage 7: It adds the cart quantity back to the catalogue stock.
+
+Stage 8: It clears cart2.
+
+Result: The products are no longer reserved in the active cart and the
+catalogue stock is restored for the next shopping attempt.
+
+50. FUNCTION CALL RELATIONSHIPS
+
+The following list summarises which functions call or depend on other
+functions in the source.
+
+Main program: Calls: buy() Bills() wallet-related submenu functions
+banking-related functions choise() p()
+
+buy(): Calls: Groceries() Devices() Sports() Toys() Accessories() pay()
+cartback() p()
+
+Category functions: Use: p() cart2 cartov the corresponding product
+dictionary
+
+pay(): Calls: choise() cartback() wallet() p() pbill() transhistory()
+
+Bills(): Calls: choise() pbill()
+
+pbill(): Uses: bills p()
+
+Banking functions: Use: choise() transhistory() where a transaction is
+recorded
+
+withdraw(): Calls: transhistory() choise()
+
+transfer(): Calls: transhistory() choise()
+
+deposit(): Calls: transhistory() choise()
+
+wallet(): Calls: transhistory() choise()
+
+change(), balanse(), tranis(), create(): Use: choise() for relevant
+retry/cancellation paths
+
+cartback(): Uses: product dictionaries cart2
+
+51. INPUT VALIDATION PATTERNS USED IN THE PROGRAM
+
+The source uses several repeated validation patterns.
+
+51.1 Numeric validation Many account-number and amount inputs are first
+read as strings. The program checks isdigit() before converting them to
+integers.
+
+51.2 Menu validation Menu choices are compared against allowed string
+values.
+
+51.3 Confirmation validation The program uses y/n responses for retry,
+continue or cancellation decisions. choise() centralises one common
+confirmation loop.
+
+51.4 MPIN validation The MPIN is stored as a string. The source checks
+whether the input contains digits and, in account creation and MPIN
+change, checks that the length is four.
+
+51.5 Account existence validation Account numbers are checked against
+accnums or against a relevant dictionary such as MPINS or wallets.
+
+51.6 Stock validation A product can be added only if the corresponding
+catalogue stock is greater than zero when the product is already in the
+cart. A first selection creates the cart entry and decreases stock in
+the category function.
+
+52. RETURN VALUES AND CONTROL FLOW
+
+The source frequently returns False from functions after completing an
+operation or choosing a cancellation path.
+
+Some functions return False directly. cartback() returns a pair
+containing False and cart2. Some payment branches return the result of
+cartback(). The buy() function calls pay() and then returns False.
+
+The main loops generally do not use these return values to determine the
+next main-menu selection. Instead, they continue or break based on their
+own while-loop conditions and user choices.
+
+This means that return values are not used consistently as a formal
+status system throughout the program. The actual control flow is
+primarily controlled by return statements, break statements and continue
+statements inside the functions and menu loops.
+
+53. IMPORTANT DIFFERENCES BETWEEN SIMILAR OPERATIONS
+
+Deposit versus wallet funding: deposit() increases the bank balance
+using an external deposit operation in the program’s model. wallet()
+decreases the bank balance and increases the wallet balance.
+
+Withdrawal versus wallet funding: withdraw() decreases the bank balance
+and adds the withdrawn amount to the wallet. wallet() also decreases the
+bank balance and increases the wallet, but it is a separately named
+wallet-funding function.
+
+Bank transfer versus shopping payment: transfer() asks for a recipient
+account number and moves funds between two user accounts. pay() uses the
+configured merchant account taccnum for shopping payment.
+
+Check balance versus check wallet: balanse() authenticates with account
+number and MPIN before displaying the bank balance. check() asks for the
+wallet account number and displays the wallet balance if the account is
+present in wallets.
+
+Transaction history versus bills: tranis() displays financial
+transaction records. Bills() displays stored shopping receipts.
+
+54. EDGE CASES TO INCLUDE IN TESTING
+
+The following cases are useful when testing the actual program.
+
+Account creation: - Empty name. - Name containing digits. - Name
+containing spaces. - Date with too few components. - Date with too many
+components. - Date containing non-numeric components. - Day below the
+allowed minimum. - Day above 31. - Month below 1 or above 12. - February
+date beyond the source’s check. - Year below 1900. - Year later than the
+fixed cutoff in the source. - MPIN containing letters. - MPIN shorter
+than four digits. - MPIN longer than four digits. - MPIN confirmation
+mismatch.
+
+Shopping: - Product ID in uppercase. - Product ID with surrounding
+spaces. - Product ID not present in the chosen category. - Multiple IDs
+separated by commas. - Repeated ID in the same input. - Product with one
+unit remaining. - Product with zero stock. - Empty cart. - Cart with one
+product. - Cart with products from several categories. - Invalid
+add-more response.
+
+Payment: - Invalid payment choice. - Account number containing
+letters. - Account number that does not exist. - Incorrect MPIN. - Exact
+bank balance equal to total. - Bank balance greater than total. - Bank
+balance less than total. - Wallet balance equal to total. - Wallet
+balance greater than total. - Wallet balance less than total. - User
+declines wallet fallback. - User accepts wallet fallback. - User cancels
+the payment process. - Empty cart passed to payment.
+
+Banking: - Deposit zero. - Deposit a negative-looking input. - Deposit
+letters. - Withdraw zero. - Withdraw more than the balance. - Transfer
+to a nonexistent account. - Transfer to the same account. - Transfer an
+amount equal to the balance. - Transfer more than the balance. -
+Incorrect MPIN. - Empty transaction history. - Change MPIN with a
+mismatched confirmation.
+
+Wallet: - Check a wallet that exists. - Check an account without a
+wallet entry. - Add zero. - Add more than the bank balance. - Add
+exactly the bank balance. - Enter a non-numeric amount.
+
+Bills: - Look up an account with stored bills. - Look up an account
+without a bills entry. - Look up an account with an empty bills
+dictionary. - Enter an existing bill ID. - Enter a nonexistent bill
+ID. - Enter a nonexistent account number.
+
+55. MAINTENANCE AND DEBUGGING GUIDE
+
+When debugging Python Mart, inspect the state that belongs to the
+operation being tested.
+
+For a shopping issue, inspect: - The relevant product dictionary. -
+cart2. - cartov. - The total calculated in buy() or the category
+function.
+
+For a banking issue, inspect: - accnums. - MPINS. - balance. -
+transhistry.
+
+For a wallet issue, inspect: - balance. - wallets.
+
+For a bill issue, inspect: - bills. - cart2 before payment. - The
+generated bill ID. - The copied cart stored in bills.
+
+For a transfer issue, inspect: - Sender balance before and after. -
+Recipient balance before and after. - Both transaction-history entries.
+
+A useful debugging method is to record the values immediately before and
+after a state-changing operation. This makes it easier to identify
+whether the issue occurs during validation, calculation, dictionary
+update or output.
+
+56. RECOMMENDED FUTURE IMPROVEMENTS — SEPARATE FROM CURRENT FEATURES
+
+The following are possible improvements. They are not features that
+should be assumed to exist in the supplied Python Mart.py file.
+
+A. Persistent storage Save accounts, balances, wallets, product stock,
+transaction history and bills to JSON or a database so that data
+survives program restarts.
+
+B. Stronger input validation Use a complete date validator and
+consistently check every dictionary key before accessing it.
+
+C. Centralised authentication Reuse one account-authentication function
+rather than repeating account number and MPIN validation in many banking
+functions.
+
+D. Consistent return statuses Return clear status values for success,
+cancellation and failure instead of using a mixture of False and tuples.
+
+E. Payment consistency Ensure every successful payment updates the
+buyer, merchant, wallet and transaction records consistently.
+
+F. Payment choice handling Add an explicit action for the Quit option
+shown in the payment menu.
+
+G. Bill ID generation Use one mutually exclusive formatting decision or
+a consistent formatting expression so that every bill number has a
+defined ID.
+
+H. Product category abstraction Replace repeated category logic with a
+shared function that accepts a category dictionary and category label.
+
+I. Cart operations Separate adding an item, removing an item, changing
+quantity, calculating the total and restoring stock into clearly named
+functions.
+
+J. User interface A graphical interface could be added while retaining
+the existing banking, shopping and billing logic as separate application
+services.
+
+K. Security Do not store or display real banking credentials. A learning
+simulation should use fictional accounts and should not be used for
+actual financial activity.
+
+57. FINAL TECHNICAL SUMMARY
+
+Python Mart is a procedural, menu-driven application in which shopping
+and banking operations interact through shared dictionaries.
+
+The shopping process begins at the main menu and moves through category
+selection, product selection, cart management, payment and bill
+generation. The banking process begins at the banking submenu and moves
+through account authentication, financial validation, balance updates
+and transaction recording. The wallet process connects bank balances
+with a separate wallet balance. The bill process preserves a copy of the
+cart so that receipts can be displayed after the active cart is cleared.
+
+The most important shared data structures are: accounts MPINS accnums
+balance transhistry wallets bills groceries devices sports toys
+accessories cart2 cartov
+
+The most important control functions are: buy() pay() cartback()
+choise() transhistory() pbill()
+
+The most important banking functions are: create() withdraw() transfer()
+change() balanse() deposit() tranis()
+
+The most important shopping functions are: Groceries() Devices()
+Sports() Toys() Accessories()
+
+The wallet and receipt functions are: wallet() check() Bills() pbill()
+
+Together, these functions form the complete runtime flow of the supplied
+Python Mart program.
+
+END OF EXTENDED SUPPLEMENT
